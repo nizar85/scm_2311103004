@@ -1,0 +1,216 @@
+{
+  "info": {
+    "name": "SCM Multi-Gudang API",
+    "description": "Koleksi endpoint backend Sistem Manajemen Supply Chain Multi-Gudang (Express + MySQL). Ubah variabel base_url kalau server berjalan di port lain.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:3000", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "{{base_url}}/", "host": ["{{base_url}}"], "path": [""] }
+      }
+    },
+    {
+      "name": "Master Data",
+      "item": [
+        {
+          "name": "List Sparepart",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/spareparts", "host": ["{{base_url}}"], "path": ["api", "spareparts"] }
+          }
+        },
+        {
+          "name": "Tambah Sparepart",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nama\": \"Kampas Rem\",\n  \"jenis\": \"Rem\",\n  \"harga\": 85000,\n  \"min_stock\": 20\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{base_url}}/api/spareparts", "host": ["{{base_url}}"], "path": ["api", "spareparts"] }
+          }
+        },
+        {
+          "name": "List Supplier",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/suppliers", "host": ["{{base_url}}"], "path": ["api", "suppliers"] }
+          }
+        },
+        {
+          "name": "Tambah Supplier",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nama\": \"PT Indomobil\",\n  \"kontak\": \"021-9998887\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{base_url}}/api/suppliers", "host": ["{{base_url}}"], "path": ["api", "suppliers"] }
+          }
+        },
+        {
+          "name": "List Gudang",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/warehouses", "host": ["{{base_url}}"], "path": ["api", "warehouses"] }
+          }
+        },
+        {
+          "name": "Tambah Gudang",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nama\": \"Gudang Surabaya\",\n  \"lokasi\": \"Surabaya\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{base_url}}/api/warehouses", "host": ["{{base_url}}"], "path": ["api", "warehouses"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Purchase Order",
+      "item": [
+        {
+          "name": "List PO",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/purchase-orders", "host": ["{{base_url}}"], "path": ["api", "purchase-orders"] }
+          }
+        },
+        {
+          "name": "Buat PO",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"supplier_id\": 1,\n  \"warehouse_id\": 1,\n  \"items\": [\n    { \"sparepart_id\": 1, \"qty\": 100 },\n    { \"sparepart_id\": 2, \"qty\": 50 }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{base_url}}/api/purchase-orders", "host": ["{{base_url}}"], "path": ["api", "purchase-orders"] }
+          }
+        },
+        {
+          "name": "Terima Barang (otomatis)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/purchase-orders/:id/receive",
+              "host": ["{{base_url}}"],
+              "path": ["api", "purchase-orders", ":id", "receive"],
+              "variable": [{ "key": "id", "value": "1", "description": "ID purchase order" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inventory",
+      "item": [
+        {
+          "name": "Lihat Stok (semua)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/inventory", "host": ["{{base_url}}"], "path": ["api", "inventory"] }
+          }
+        },
+        {
+          "name": "Lihat Stok (filter gudang)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/inventory?warehouse_id=1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "inventory"],
+              "query": [
+                { "key": "warehouse_id", "value": "1" },
+                { "key": "sparepart_id", "value": "1", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Barang Keluar",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sparepart_id\": 1,\n  \"warehouse_id\": 1,\n  \"qty\": 20\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{base_url}}/api/inventory/out", "host": ["{{base_url}}"], "path": ["api", "inventory", "out"] }
+          }
+        },
+        {
+          "name": "Barang Keluar (uji stok kurang)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sparepart_id\": 1,\n  \"warehouse_id\": 1,\n  \"qty\": 1000\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{base_url}}/api/inventory/out", "host": ["{{base_url}}"], "path": ["api", "inventory", "out"] }
+          }
+        },
+        {
+          "name": "Mutasi Antar Gudang",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sparepart_id\": 1,\n  \"from_warehouse_id\": 1,\n  \"to_warehouse_id\": 2,\n  \"qty\": 30\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{base_url}}/api/inventory/transfer", "host": ["{{base_url}}"], "path": ["api", "inventory", "transfer"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Laporan",
+      "item": [
+        {
+          "name": "Stok Kritis",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/reports/critical", "host": ["{{base_url}}"], "path": ["api", "reports", "critical"] }
+          }
+        },
+        {
+          "name": "Riwayat Log Stok",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/movements", "host": ["{{base_url}}"], "path": ["api", "movements"] }
+          }
+        }
+      ]
+    }
+  ]
+}

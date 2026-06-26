@@ -1,0 +1,17 @@
+{
+  "name": "supply-chain-backend",
+  "version": "2.0.0",
+  "description": "Backend sistem manajemen supply chain multi-gudang (MySQL)",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node seed.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "express": "^4.21.0",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.11.0"
+  }
+}

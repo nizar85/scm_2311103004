@@ -1,0 +1,249 @@
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const pool = require('./db');
+const svc = require('./services/inventory.service');
+const { requireAuth, requireRole, JWT_SECRET } = require('./middleware/auth');
+
+const router = express.Router();
+
+const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+// =========================================================
+//  AUTH & USERS
+// =========================================================
+router.post('/auth/login', ah(async (req, res) => {
+  const { username, password } = req.body;
+  if (!username || !password) throw new Error('Username dan password wajib diisi');
+
+  const [rows] = await pool.query('SELECT * FROM users WHERE username = ?', [username]);
+  if (rows.length === 0) throw new Error('Username atau password salah');
+
+  const user = rows[0];
+  const isValid = await bcrypt.compare(password, user.password);
+  if (!isValid) throw new Error('Username atau password salah');
+
+  const token = jwt.sign({ id: user.id, username: user.username, role: user.role }, JWT_SECRET, { expiresIn: '1d' });
+  res.json({ token, user: { id: user.id, username: user.username, role: user.role } });
+}));
+
+const ALL_ROLES = ['admin', 'gudang', 'purchasing', 'manajer'];
+
+// CRUD Users (Admin Only)
+router.get('/users', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  const [rows] = await pool.query('SELECT id, username, role, created_at FROM users ORDER BY id');
+  res.json(rows);
+}));
+router.post('/users', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  const { username, password, role } = req.body;
+  if (!username || !password || !role) throw new Error('Username, password, dan role wajib diisi');
+  const hashed = await bcrypt.hash(password, 10);
+  const [r] = await pool.execute('INSERT INTO users (username, password, role) VALUES (?,?,?)', [username, hashed, role]);
+  res.status(201).json({ id: r.insertId });
+}));
+router.put('/users/:id', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  const [existing] = await pool.query('SELECT * FROM users WHERE id = ?', [req.params.id]);
+  if (existing.length === 0) throw new Error('User tidak ditemukan');
+  
+  const old = existing[0];
+  const role = req.body.role !== undefined ? req.body.role : old.role;
+  let hashed = old.password;
+  
+  if (req.body.password) {
+    hashed = await bcrypt.hash(req.body.password, 10);
+  }
+  
+  await pool.execute('UPDATE users SET password = ?, role = ? WHERE id = ?', [hashed, role, req.params.id]);
+  res.json({ success: true });
+}));
+router.delete('/users/:id', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  await pool.execute('DELETE FROM users WHERE id = ?', [req.params.id]);
+  res.json({ success: true });
+}));
+
+// =========================================================
+//  MASTER DATA (CRUD Admin, Read All)
+// =========================================================
+// Spareparts
+router.get('/spareparts', requireAuth, requireRole(ALL_ROLES), ah(async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM spareparts ORDER BY id');
+  res.json(rows);
+}));
+router.get('/spareparts/:id', requireAuth, requireRole(ALL_ROLES), ah(async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM spareparts WHERE id = ?', [req.params.id]);
+  res.json(rows[0] || {});
+}));
+router.post('/spareparts', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  const { nama, jenis, harga, min_stock } = req.body;
+  if (!nama) throw new Error('Nama sparepart wajib diisi');
+  const [r] = await pool.execute('INSERT INTO spareparts (nama, jenis, harga, min_stock) VALUES (?,?,?,?)', [nama, jenis ?? null, harga ?? 0, min_stock ?? 0]);
+  res.status(201).json({ id: r.insertId });
+}));
+router.put('/spareparts/:id', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  const [existing] = await pool.query('SELECT * FROM spareparts WHERE id = ?', [req.params.id]);
+  if (existing.length === 0) throw new Error('Data tidak ditemukan');
+  const old = existing[0];
+
+  const nama = req.body.nama !== undefined ? req.body.nama : old.nama;
+  const jenis = req.body.jenis !== undefined ? req.body.jenis : old.jenis;
+  const harga = req.body.harga !== undefined ? req.body.harga : old.harga;
+  const min_stock = req.body.min_stock !== undefined ? req.body.min_stock : old.min_stock;
+
+  await pool.execute('UPDATE spareparts SET nama=?, jenis=?, harga=?, min_stock=? WHERE id=?', [nama, jenis, harga, min_stock, req.params.id]);
+  res.json({ success: true });
+}));
+router.delete('/spareparts/:id', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  await pool.execute('DELETE FROM spareparts WHERE id = ?', [req.params.id]);
+  res.json({ success: true });
+}));
+
+// Suppliers
+router.get('/suppliers', requireAuth, requireRole(ALL_ROLES), ah(async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM suppliers ORDER BY id');
+  res.json(rows);
+}));
+router.get('/suppliers/:id', requireAuth, requireRole(ALL_ROLES), ah(async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM suppliers WHERE id = ?', [req.params.id]);
+  res.json(rows[0] || {});
+}));
+router.post('/suppliers', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  const { nama, kontak } = req.body;
+  if (!nama) throw new Error('Nama supplier wajib diisi');
+  const [r] = await pool.execute('INSERT INTO suppliers (nama, kontak) VALUES (?,?)', [nama, kontak ?? null]);
+  res.status(201).json({ id: r.insertId });
+}));
+router.put('/suppliers/:id', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  const [existing] = await pool.query('SELECT * FROM suppliers WHERE id = ?', [req.params.id]);
+  if (existing.length === 0) throw new Error('Data tidak ditemukan');
+  const old = existing[0];
+
+  const nama = req.body.nama !== undefined ? req.body.nama : old.nama;
+  const kontak = req.body.kontak !== undefined ? req.body.kontak : old.kontak;
+
+  await pool.execute('UPDATE suppliers SET nama=?, kontak=? WHERE id=?', [nama, kontak, req.params.id]);
+  res.json({ success: true });
+}));
+router.delete('/suppliers/:id', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  await pool.execute('DELETE FROM suppliers WHERE id = ?', [req.params.id]);
+  res.json({ success: true });
+}));
+
+// Warehouses
+router.get('/warehouses', requireAuth, requireRole(ALL_ROLES), ah(async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM warehouses ORDER BY id');
+  res.json(rows);
+}));
+router.get('/warehouses/:id', requireAuth, requireRole(ALL_ROLES), ah(async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM warehouses WHERE id = ?', [req.params.id]);
+  res.json(rows[0] || {});
+}));
+router.post('/warehouses', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  const { nama, lokasi } = req.body;
+  if (!nama) throw new Error('Nama gudang wajib diisi');
+  const [r] = await pool.execute('INSERT INTO warehouses (nama, lokasi) VALUES (?,?)', [nama, lokasi ?? null]);
+  res.status(201).json({ id: r.insertId });
+}));
+router.put('/warehouses/:id', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  const [existing] = await pool.query('SELECT * FROM warehouses WHERE id = ?', [req.params.id]);
+  if (existing.length === 0) throw new Error('Data tidak ditemukan');
+  const old = existing[0];
+
+  const nama = req.body.nama !== undefined ? req.body.nama : old.nama;
+  const lokasi = req.body.lokasi !== undefined ? req.body.lokasi : old.lokasi;
+
+  await pool.execute('UPDATE warehouses SET nama=?, lokasi=? WHERE id=?', [nama, lokasi, req.params.id]);
+  res.json({ success: true });
+}));
+router.delete('/warehouses/:id', requireAuth, requireRole(['admin']), ah(async (req, res) => {
+  await pool.execute('DELETE FROM warehouses WHERE id = ?', [req.params.id]);
+  res.json({ success: true });
+}));
+
+// =========================================================
+//  PURCHASE ORDER (CRUD Purchasing, Read All)
+// =========================================================
+router.get('/purchase-orders', requireAuth, requireRole(ALL_ROLES), ah(async (req, res) => {
+  const [pos] = await pool.query('SELECT * FROM purchase_orders ORDER BY id DESC');
+  for (const po of pos) {
+    const [items] = await pool.execute('SELECT * FROM po_items WHERE po_id = ?', [po.id]);
+    po.items = items;
+  }
+  res.json(pos);
+}));
+
+router.post('/purchase-orders', requireAuth, requireRole(['purchasing']), ah(async (req, res) => {
+  const { supplier_id, warehouse_id, items } = req.body;
+  if (!supplier_id || !warehouse_id || !Array.isArray(items) || items.length === 0) {
+    throw new Error('supplier_id, warehouse_id, dan items wajib diisi');
+  }
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [po] = await conn.execute(
+      "INSERT INTO purchase_orders (supplier_id, warehouse_id, status) VALUES (?,?, 'PENDING')",
+      [supplier_id, warehouse_id]
+    );
+    const poId = po.insertId;
+    for (const it of items) {
+      await conn.execute('INSERT INTO po_items (po_id, sparepart_id, qty) VALUES (?,?,?)', [poId, it.sparepart_id, it.qty]);
+    }
+    await conn.commit();
+    res.status(201).json({ id: poId, status: 'PENDING' });
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
+  }
+}));
+
+// TERIMA BARANG (Penerimaan Barang Supplier) -> Purchasing & Gudang
+router.post('/purchase-orders/:id/receive', requireAuth, requireRole(['purchasing', 'gudang']), ah(async (req, res) => {
+  res.json(await svc.receiveGoods(Number(req.params.id)));
+}));
+
+// =========================================================
+//  STOK / INVENTORY
+// =========================================================
+// Stok Per Gudang (Read All)
+router.get('/inventory', requireAuth, requireRole(ALL_ROLES), ah(async (req, res) => {
+  const { warehouse_id, sparepart_id } = req.query;
+  let sql = `
+    SELECT i.sparepart_id, s.nama AS sparepart, i.warehouse_id, w.nama AS gudang, i.qty
+    FROM inventory i
+    JOIN spareparts s ON s.id = i.sparepart_id
+    JOIN warehouses w ON w.id = i.warehouse_id
+    WHERE 1=1`;
+  const args = [];
+  if (warehouse_id) { sql += ' AND i.warehouse_id = ?'; args.push(warehouse_id); }
+  if (sparepart_id) { sql += ' AND i.sparepart_id = ?'; args.push(sparepart_id); }
+  sql += ' ORDER BY i.sparepart_id, i.warehouse_id';
+  const [rows] = await pool.execute(sql, args);
+  res.json(rows);
+}));
+
+// BARANG KELUAR -> Gudang CRUD
+router.post('/inventory/out', requireAuth, requireRole(['gudang']), ah(async (req, res) => {
+  const { sparepart_id, warehouse_id, qty } = req.body;
+  res.json(await svc.stockOut(Number(sparepart_id), Number(warehouse_id), Number(qty)));
+}));
+
+// MUTASI ANTAR GUDANG -> Gudang CRUD
+router.post('/inventory/transfer', requireAuth, requireRole(['gudang']), ah(async (req, res) => {
+  const { sparepart_id, from_warehouse_id, to_warehouse_id, qty } = req.body;
+  res.json(await svc.transfer(Number(sparepart_id), Number(from_warehouse_id), Number(to_warehouse_id), Number(qty)));
+}));
+
+// =========================================================
+//  LAPORAN (Read All)
+// =========================================================
+router.get('/reports/critical', requireAuth, requireRole(ALL_ROLES), ah(async (req, res) => {
+  res.json(await svc.criticalStock());
+}));
+
+router.get('/movements', requireAuth, requireRole(ALL_ROLES), ah(async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM stock_movements ORDER BY id DESC LIMIT 200');
+  res.json(rows);
+}));
+
+module.exports = router;
